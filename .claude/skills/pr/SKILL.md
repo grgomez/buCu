@@ -28,4 +28,5 @@ Open the pull request for issue #$issue.
 5. Run `python3 tools/sdd_check.py issue $issue`; when it fails, stop and report it.
 6. Push. Open the PR from `.github/pull_request_template.md`, with `Closes #$issue`: `gh pr create --repo grgomez/buCu --base master --body-file <file>`. Always pass `--repo` and `--base`: the repository began as a fork, and a PR must never go upstream. Do not request reviewers. Never auto-merge.
 7. Run `tools/board.sh $issue "In review"`; when it fails, ask the owner to move the item.
-8. Report the PR link and any check that failed.
+8. The `gates` job reads the issue body when it runs. After an issue-body edit that comes after the push, wait for the run to finish, then re-run its failed job (`gh run rerun <run-id> --failed`). Never push only to retrigger CI, and never push while a run is in progress.
+9. Report the PR link and any check that failed.
