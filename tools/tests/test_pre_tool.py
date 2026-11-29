@@ -157,6 +157,43 @@ class TargetDirectoryTest(unittest.TestCase):
         code, _ = pre_tool.run(json.dumps(bash("cd /nope && git commit -m x")), branch=no_dir)
         self.assertEqual(code, 2)
 
+    def test_each_cd_follows_the_previous_one(self):
+        blocked, seen = self.blocked(f"cd {self.MAIN} && cd src && cd .. && git commit -m x")
+        self.assertTrue(blocked)
+        self.assertEqual(seen, [self.MAIN])
+        blocked, seen = self.blocked(f"cd {self.MAIN} && cd .claude/worktrees/w && git commit -m x")
+        self.assertFalse(blocked)
+        self.assertEqual(seen, [self.TREE])
+
+
+class RealDirectoryTest(unittest.TestCase):
+    """The guard runs git in the target directory and fails closed when git fails there."""
+
+    def setUp(self):
+        self.old_cwd = os.getcwd()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = os.path.join(self.tmp.name, "repo")
+        os.makedirs(os.path.join(self.repo, "src"))
+        subprocess.run(["git", "init", "-q", "-b", "master", self.repo], check=True)
+        self.outside = os.path.join(self.tmp.name, "outside")
+        os.makedirs(self.outside)
+
+    def tearDown(self):
+        os.chdir(self.old_cwd)
+        self.tmp.cleanup()
+
+    def code(self, command):
+        return pre_tool.run(json.dumps(bash(command)))[0]
+
+    def test_cd_into_and_back_out_of_a_subdirectory_reads_the_master_checkout(self):
+        os.chdir(self.repo)
+        self.assertEqual(self.code("cd src && cd .. && git commit -m x"), 2)
+
+    def test_cd_to_a_directory_outside_any_repository_blocks(self):
+        os.chdir(self.repo)
+        self.assertEqual(self.code(f"cd {self.outside} && git commit -m x"), 2)
+        self.assertEqual(self.code("cd /tmp && git commit -m x"), 2)
+
 
 class ProtectedLabelTest(unittest.TestCase):
     def blocked(self, command):

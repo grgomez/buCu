@@ -25,10 +25,13 @@ _REPO = "grgomez/buCu"
 
 
 def current_branch(cwd=None):
-    """Return the branch of directory `cwd` (default: the hook's own); raise when it is missing."""
+    """Return the branch of directory `cwd` (default: the hook's own).
+
+    With `cwd`, raise when git fails there (no directory, no repository), so the guard fails closed.
+    """
     out = subprocess.run(
         ["git", "branch", "--show-current"],
-        capture_output=True, text=True, cwd=cwd, check=False,
+        capture_output=True, text=True, cwd=cwd, check=cwd is not None,
     )
     return out.stdout.strip()
 
@@ -108,15 +111,15 @@ _DASH_C = re.compile(r"\s-C\s+(?:\"([^\"]*)\"|'([^']*)'|(\S+))")
 def _directory_of(command, match):
     """Return the directory the git command in `match` runs in, or None for the hook's own.
 
-    A `-C <dir>` among the git options wins; else the last `cd <dir>` before the command.
-    A relative `-C` follows the `cd`, as git does.
+    Each `cd <dir>` before the command and each `-C <dir>` among its options moves from the
+    directory before it, as the shell and git do.
     """
     base = None
-    for cd in _CD.finditer(command[:match.start()]):
-        base = os.path.expanduser("".join(cd.groups(default="")))
-    for dash in _DASH_C.finditer(match.group(0)):
-        target = os.path.expanduser("".join(dash.groups(default="")))
-        base = os.path.join(base, target) if base else target
+    targets = [cd.groups(default="") for cd in _CD.finditer(command[:match.start()])]
+    targets += [dash.groups(default="") for dash in _DASH_C.finditer(match.group(0))]
+    for groups in targets:
+        target = os.path.expanduser("".join(groups))
+        base = os.path.normpath(os.path.join(base, target)) if base else target
     return base
 
 
