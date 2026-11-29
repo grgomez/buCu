@@ -22,7 +22,7 @@ def bash(command):
 
 class MasterGuardTest(unittest.TestCase):
     def blocked(self, command, branch):
-        return pre_tool.decide(bash(command), branch=lambda: branch) is not None
+        return pre_tool.decide(bash(command), branch=lambda cwd=None: branch) is not None
 
     def test_commit_on_master_is_blocked(self):
         self.assertTrue(self.blocked("git commit -m x", "master"))
@@ -89,6 +89,73 @@ class MasterGuardTest(unittest.TestCase):
         code, message = pre_tool.run(json.dumps(bash("git commit -m x")), branch=no_git)
         self.assertEqual(code, 2)
         self.assertIn("git", message)
+
+
+class TargetDirectoryTest(unittest.TestCase):
+    """The master guard reads the branch of the directory the command targets."""
+
+    MAIN = "/work/repo"
+    TREE = "/work/repo/.claude/worktrees/w"
+
+    def blocked(self, command):
+        seen = []
+
+        def branch(cwd=None):
+            seen.append(cwd)
+            return "master" if cwd in (None, self.MAIN) else "feat/issue-5-w"
+
+        reason = pre_tool.decide(bash(command), branch=branch)
+        return reason is not None, seen
+
+    def test_cd_to_a_worktree_reads_its_branch(self):
+        blocked, seen = self.blocked(f"cd {self.TREE} && git commit -m x")
+        self.assertFalse(blocked)
+        self.assertEqual(seen, [self.TREE])
+
+    def test_git_dash_c_reads_the_branch_of_that_directory(self):
+        blocked, seen = self.blocked(f"git -C {self.TREE} commit -m x")
+        self.assertFalse(blocked)
+        self.assertEqual(seen, [self.TREE])
+
+    def test_quoted_directories_are_read(self):
+        self.assertFalse(self.blocked(f"git -C '{self.TREE}' commit -m x")[0])
+        self.assertFalse(self.blocked(f'cd "{self.TREE}" && git commit -m x')[0])
+
+    def test_the_last_cd_before_the_command_wins(self):
+        command = f"cd {self.MAIN} && cd {self.TREE} && git commit -m x"
+        self.assertFalse(self.blocked(command)[0])
+        command = f"cd {self.TREE} && cd {self.MAIN} && git commit -m x"
+        self.assertTrue(self.blocked(command)[0])
+
+    def test_git_dash_c_beats_cd(self):
+        command = f"cd {self.TREE} && git -C {self.MAIN} commit -m x"
+        self.assertTrue(self.blocked(command)[0])
+
+    def test_a_master_directory_is_still_blocked(self):
+        self.assertTrue(self.blocked(f"cd {self.MAIN} && git commit -m x")[0])
+        self.assertTrue(self.blocked(f"git -C {self.MAIN} commit -m x")[0])
+
+    def test_a_cd_after_the_command_does_not_count(self):
+        self.assertTrue(self.blocked(f"git commit -m x && cd {self.TREE}")[0])
+
+    def test_neither_reads_the_hooks_own_directory(self):
+        blocked, seen = self.blocked("git commit -m x")
+        self.assertTrue(blocked)
+        self.assertEqual(seen, [None])
+
+    def test_push_from_a_worktree_uses_its_branch(self):
+        blocked, seen = self.blocked(f"cd {self.TREE} && git push origin HEAD")
+        self.assertFalse(blocked)
+        self.assertTrue(self.blocked(f"cd {self.TREE} && git push origin master")[0])
+        self.assertTrue(self.blocked(f"cd {self.MAIN} && git push")[0])
+        self.assertFalse(self.blocked(f"git -C {self.TREE} push")[0])
+
+    def test_a_directory_git_cannot_read_blocks(self):
+        def no_dir(cwd=None):
+            raise FileNotFoundError(cwd)
+
+        code, _ = pre_tool.run(json.dumps(bash("cd /nope && git commit -m x")), branch=no_dir)
+        self.assertEqual(code, 2)
 
 
 class ProtectedLabelTest(unittest.TestCase):

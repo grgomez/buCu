@@ -25,6 +25,7 @@ _REPO = "grgomez/buCu"
 
 
 def current_branch(cwd=None):
+    """Return the branch of directory `cwd` (default: the hook's own); raise when it is missing."""
     out = subprocess.run(
         ["git", "branch", "--show-current"],
         capture_output=True, text=True, cwd=cwd, check=False,
@@ -100,21 +101,49 @@ def check_approval_gate(tool_input, repo, labels):
     return None
 
 
+_CD = re.compile(_START + r"cd\s+(?:\"([^\"]*)\"|'([^']*)'|([^\s;&|()]+))")
+_DASH_C = re.compile(r"\s-C\s+(?:\"([^\"]*)\"|'([^']*)'|(\S+))")
+
+
+def _directory_of(command, match):
+    """Return the directory the git command in `match` runs in, or None for the hook's own.
+
+    A `-C <dir>` among the git options wins; else the last `cd <dir>` before the command.
+    A relative `-C` follows the `cd`, as git does.
+    """
+    base = None
+    for cd in _CD.finditer(command[:match.start()]):
+        base = os.path.expanduser("".join(cd.groups(default="")))
+    for dash in _DASH_C.finditer(match.group(0)):
+        target = os.path.expanduser("".join(dash.groups(default="")))
+        base = os.path.join(base, target) if base else target
+    return base
+
+
+def _branch_in(branch, directory):
+    return branch() if directory is None else branch(directory)
+
+
 def check_master_guard(command, branch):
-    """Return a reason when `command` commits or pushes to master."""
-    if _COMMIT.search(command) and branch() == "master":
-        return "git commit on master is blocked. Work on an issue branch (tools/start.sh)."
+    """Return a reason when `command` commits or pushes to master.
+
+    `branch(cwd=None)` returns the branch of directory `cwd`, or of the hook's own directory.
+    """
+    for match in _COMMIT.finditer(command):
+        if _branch_in(branch, _directory_of(command, match)) == "master":
+            return "git commit on master is blocked. Work on an issue branch (tools/start.sh)."
     for match in _PUSH.finditer(command):
+        directory = _directory_of(command, match)
         words = [w for w in match.group(1).split() if not w.startswith("-")]
         refspecs = words[1:]
         for refspec in refspecs:
             source, _, target = refspec.lstrip("+").partition(":")
             for name in (source, target or source):
                 if name in ("HEAD", "@"):
-                    name = branch()
+                    name = _branch_in(branch, directory)
                 if name.removeprefix("refs/heads/") == "master":
                     return "git push to master is blocked. The owner merges pull requests."
-        if not refspecs and branch() == "master":
+        if not refspecs and _branch_in(branch, directory) == "master":
             return "git push from master is blocked. The owner merges pull requests."
     return None
 
