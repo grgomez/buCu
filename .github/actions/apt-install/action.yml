@@ -35,6 +35,7 @@ runs:
       env:
         PACKAGES: ${{ inputs.packages }}
         CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
+        CACHE_KEY: ${{ steps.key.outputs.key }}
       run: |
         set -u
         archives=/var/cache/apt-install
@@ -52,7 +53,7 @@ runs:
             echo "apt install (cache hit) took $((SECONDS - start)) s"
             cache_ok=1
           else
-            echo "apt install from the cache failed; falling back to apt-get update"
+            echo "::warning title=apt cache stale::apt install from cache key $CACHE_KEY failed; fell back to apt-get update. The new .deb files are not saved, so the cache stays stale until the next ISO week."
             cache_ok=0
           fi
         else
