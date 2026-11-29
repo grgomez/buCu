@@ -20,13 +20,14 @@ runs:
         hash=$(printf '%s' "$PACKAGES" | tr -s ' ' '\n' | sort | sha256sum | cut -c1-16)
         week=$(date -u +%G-W%V)
         echo "key=apt-${ImageOS}-${week}-${hash}" >> "$GITHUB_OUTPUT"
-        mkdir -p "$HOME/apt-archives/partial"
+        sudo mkdir -p /var/cache/apt-install
+        sudo chown "$(id -u):$(id -g)" /var/cache/apt-install
 
     - name: Restore the .deb cache
       id: cache
       uses: actions/cache@v4
       with:
-        path: ~/apt-archives
+        path: /var/cache/apt-install
         key: ${{ steps.key.outputs.key }}
 
     - name: Install packages
@@ -36,10 +37,13 @@ runs:
         CACHE_HIT: ${{ steps.cache.outputs.cache-hit }}
       run: |
         set -u
-        archives="$HOME/apt-archives"
+        archives=/var/cache/apt-install
         net=(-o Acquire::Retries=5 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30)
         install=(-y --no-install-recommends -o "Dir::Cache::Archives=$archives")
+        # apt downloads as _apt: give it partial/ (apt's own layout) so it does not fall back to root.
         sudo mkdir -p "$archives/partial"
+        sudo chown _apt:root "$archives/partial"
+        sudo chmod 700 "$archives/partial"
         # shellcheck disable=SC2086
         if [ "$CACHE_HIT" = "true" ]; then
           echo "apt cache hit: installing from $archives without apt-get update"
