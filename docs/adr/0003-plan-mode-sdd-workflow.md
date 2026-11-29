@@ -1,6 +1,6 @@
 # ADR 0003: SDD with plan mode as the approval gate
 
-- Status: Accepted
+- Status: Partly superseded by [ADR 0012](0012-two-gate-sdd-and-parallel-issues.md)
 - Date: 2026-11-09
 - Issue: #1
 

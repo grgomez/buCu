@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Check the SDD issue body and pull request: `sdd_check.py issue <n>` or `pr <n>`.
+"""Check the SDD issue body and pull request: `sdd_check.py issue <n>` or `pr <n>`, and the CI
+workflows against architecture section 9: `sdd_check.py ci`.
 
 The checks are functions over strings; `gh` is read through one runner that the
 tests replace. Exit 0 when every check passes, 1 with one line per failure, 2 on
@@ -10,6 +11,7 @@ import json
 import re
 import subprocess
 import sys
+from pathlib import Path
 
 _MARKER = re.compile(r"^<!-- (SPEC|PLAN|TASKS):(START|END) -->\s*$")
 _TIERS = ("tier:0", "tier:1", "tier:2")
@@ -53,8 +55,6 @@ def check_parts(body, names):
         failures.append("the issue needs exactly one tier label (tier:0, tier:1, or tier:2)")
     if "approved" not in names:
         failures.append("the issue has no approved label")
-    if tier == 2 and "spec-approved" not in names:
-        failures.append("a Tier 2 issue needs the spec-approved label")
 
     marks = find_markers(body)
     seen = [m for _, m in marks]
@@ -93,10 +93,9 @@ def check_parts(body, names):
     return failures
 
 
-_LIMITS = (("user stories", 3), ("criteria", 12), ("tasks", 12))
+_LIMITS = (("user stories", 3), ("criteria", 12))
 _STORY = re.compile(r"^#{2,3} US\d+\b", re.M)
 _CRITERION = re.compile(r"^[ \t]*- \[[ xX]\] US\d+-AC\d+:", re.M)
-_TASK = re.compile(r"^[ \t]*- \[[ xX]\] T\d{3}\b", re.M)
 _OPEN_MARKER = re.compile(r"\[NEEDS CLARIFICATION:")
 
 
@@ -128,7 +127,8 @@ def scope_bullets(body):
 def check_size(body):
     """Return the failures of the size limit and of leftover clarification markers.
 
-    Without a Spec part (Tier 0), the criteria are the Scope bullets and the user
+    The limit counts user stories and criteria, which the Spec acceptance fixes; the
+    agent sizes the Tasks part itself (ADR 0012). Without a Spec part (Tier 0), the criteria are the Scope bullets and the user
     stories are the `## US<n>` headings of the Tasks part.
     """
     parts = split_parts(body)
@@ -136,7 +136,6 @@ def check_size(body):
         counts = (len(_STORY.findall(parts["SPEC"])), len(criteria_lines(body, 1)))
     else:
         counts = (len(_STORY.findall(parts.get("TASKS", ""))), len(scope_bullets(body)))
-    counts += (len(_TASK.findall(parts.get("TASKS", ""))),)
     failures = [f"{count} {name}, the limit is {limit}"
                 for (name, limit), count in zip(_LIMITS, counts) if count > limit]
     for name, text in parts.items():
@@ -239,7 +238,8 @@ def check_living_documents(changed, pr_body, body):
 
 
 _REPO = "grgomez/buCu"
-_USAGE = "usage: sdd_check.py issue <n> | pr <n>\n"
+_ROOT = Path(__file__).resolve().parent.parent
+_USAGE = "usage: sdd_check.py issue <n> | pr <n> | ci\n"
 
 
 def run_gh(args):
@@ -301,7 +301,91 @@ def check_pr(number, gh):
     return [f"PR #{number} (issue #{issue}): {f}" for f in failures]
 
 
+_JOBS_KEY = re.compile(r"^jobs:\s*$")
+_TOP_KEY = re.compile(r"^\S")
+_JOB_ID = re.compile(r"^  ([\w-]+):\s*$")
+_NAME = re.compile(r"^(\s*)(?:- )?name:\s*(.+?)\s*$")
+
+
+def _unquote(value):
+    return value[1:-1] if len(value) > 1 and value[0] == value[-1] and value[0] in "'\"" else value
+
+
+def workflow_job_names(text):
+    """Return each job's display name in a workflow file: its matrix `include[].name` entries,
+    else its `name:` (when not an expression), else its id. Standard library only."""
+    jobs, current, inside = [], None, False  # jobs: [id, name, [matrix names]]
+    include_indent = None
+    for line in text.splitlines():
+        if _JOBS_KEY.match(line):
+            inside = True
+            continue
+        if not inside or not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if _TOP_KEY.match(line):
+            inside = False
+            continue
+        job = _JOB_ID.match(line)
+        if job:
+            current, include_indent = [job.group(1), None, []], None
+            jobs.append(current)
+            continue
+        if current is None:
+            continue
+        indent = len(line) - len(line.lstrip())
+        if line.strip() == "include:":
+            include_indent = indent
+        elif include_indent is not None and indent <= include_indent:
+            include_indent = None
+        named = _NAME.match(line)
+        if named and include_indent is not None and indent > include_indent:
+            current[2].append(_unquote(named.group(2)))
+        elif named and indent == 4 and current[1] is None:
+            current[1] = _unquote(named.group(2))
+    names = []
+    for job_id, name, matrix in jobs:
+        if matrix:
+            names.extend(matrix)
+        elif name and "${{" not in name:
+            names.append(name)
+        else:
+            names.append(job_id)
+    return names
+
+
+_TABLE_ROW = re.compile(r"^\|\s*`([^`]+)`\s*\|\s*`([^`]+)`\s*\|", re.M)
+
+
+def check_ci_jobs(workflows, architecture):
+    """Return a failure for each workflow job with no row in architecture section 9's CI job table.
+
+    `workflows` maps a file name to its text; a row is `| `<job>` | `<workflow file>` | ... |`.
+    """
+    rows = set(_TABLE_ROW.findall(architecture))
+    failures = []
+    for workflow, text in sorted(workflows.items()):
+        names = workflow_job_names(text)
+        if not names:
+            failures.append(f"{workflow}: no jobs found; the parser reads `jobs:` with 2-space ids")
+        failures += [f"{workflow}: job `{name}` has no row in the architecture section 9 CI job table"
+                     for name in names if (name, workflow) not in rows]
+    return failures
+
+
+def check_ci(root=_ROOT):
+    """Return the `ci` failures for the workflows and architecture document under `root`."""
+    workflows = {path.name: path.read_text(encoding="utf-8")
+                 for path in sorted((root / ".github" / "workflows").glob("*.yml"))}
+    architecture = (root / "docs" / "architecture.md").read_text(encoding="utf-8")
+    return check_ci_jobs(workflows, architecture)
+
+
 def main(argv, gh=run_gh, err=sys.stderr):
+    if argv == ["ci"]:
+        failures = check_ci()
+        for failure in failures:
+            err.write(failure + "\n")
+        return 1 if failures else 0
     if len(argv) != 2 or argv[0] not in ("issue", "pr") or not argv[1].isdigit():
         err.write(_USAGE)
         return 2

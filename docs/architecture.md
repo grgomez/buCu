@@ -102,9 +102,9 @@ Each contract has three parts: its rules (linked below); one record for each ver
 
 | Contract | Rules | Records | Exact shape |
 | --- | --- | --- | --- |
-| Database schema | [`docs/database-schema.md`](database-schema.md) | `db-NNN` (number = `PRAGMA user_version`) | `src/db/migrations.cpp` |
-| Export formats | product §7 | `export-NNN` | One sample file per format version, read by the import tests (added by #17) |
-| Module contracts | §4 | `module-NNN` | The headers in `include/bucu/` and the tests that lock them |
+| Database schema | [`docs/database-schema.md`](database-schema.md) | `db-NNN` (number = `PRAGMA user_version`; two issues that change it never run at the same time) | `src/db/migrations.cpp` |
+| Export formats | product §7 | `export-NNN` (one version per change; two issues that change one format never run at the same time) | One sample file per format version, read by the import tests (added by #17) |
+| Module contracts | §4 | `module-NNN` (number = the issue number, so issues that run in parallel never share one; records up to `module-010` are numbered in sequence) | The headers in `include/bucu/` and the tests that lock them |
 
 ---
 
@@ -184,4 +184,4 @@ Each CI job checks something no other check does. BuCu has no CI Debug job: `src
 | `coverage` | `ci.yml` | Line, branch, and CRAP reports from an instrumented `-O0` build, and the report scripts' tests; informational |
 | `fuzz` | `fuzz.yml` | libFuzzer runs of the `core` parsers, and clang-tidy on the fuzz targets |
 | `gates` | `sdd-gates.yml` | The issue body and pull request rules of constitution §3 |
-| `tools-tests` | `sdd-gates.yml` | The workflow tools' unit tests |
+| `tools-tests` | `sdd-gates.yml` | The workflow tools' unit tests, and that every CI job has a row in this table |

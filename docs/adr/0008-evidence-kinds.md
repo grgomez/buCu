@@ -1,6 +1,6 @@
 # ADR 0008: Evidence kinds
 
-- Status: Accepted
+- Status: Accepted, amended by [ADR 0012](0012-two-gate-sdd-and-parallel-issues.md)
 - Date: 2026-11-14
 - Issue: #64
 - Amends: ADR 0003 (the acceptance-criterion evidence rule, and principle 4 in the constitution)

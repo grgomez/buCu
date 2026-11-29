@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""PostToolUse hook on ExitPlanMode: label the issue when the owner accepts a plan.
+"""PostToolUse hook on ExitPlanMode: label the issue when the owner accepts a Spec.
 
-The accepted plan starts with `Issue: #<n>`, `Stage: Spec|Plan`, `Tier: 0|1|2`.
-Stage Spec adds `spec-approved`, Stage Plan adds `approved`, and the tier label is
-set. Exit 2 puts stderr in front of Claude, so /plan stops when labelling fails.
+The accepted text starts with `Issue: #<n>`, `Stage: Spec`, `Tier: 0|1|2`. The hook
+adds `approved` and sets the tier label: the Spec acceptance is the only approval
+before the pull request (ADR 0012). Exit 2 puts stderr in front of Claude, so /spec
+stops when labelling fails.
 """
 
 import json
@@ -13,9 +14,8 @@ import sys
 
 _REPO = "grgomez/buCu"
 _ISSUE = re.compile(r"^Issue:\s*#(\d+)\s*$", re.M)
-_STAGE = re.compile(r"^Stage:\s*(Spec|Plan)\s*$", re.M)
+_STAGE = re.compile(r"^Stage:\s*(Spec)\s*$", re.M)
 _TIER = re.compile(r"^Tier:\s*([012])\s*$", re.M)
-_LABEL = {"Spec": "spec-approved", "Plan": "approved"}
 
 
 def run_gh(args):
@@ -61,24 +61,24 @@ def run(raw, gh=run_gh):
     text = plan_text(response)
     if text is None:
         return 2, ("plan_approved: the hook input carries no plan text, so no label was added. "
-                   "Ask the owner to add the labels by hand (ADR 0003).\n")
+                   "Ask the owner to add the labels by hand (ADR 0012).\n")
     header = parse_header(text)
     if header is None:
         if not _ISSUE.search(text):
             return 0, ""  # not a plan of this workflow
         return 2, ("plan_approved: the plan has an Issue: line but no valid header in its "
-                   "first three non-empty lines (Issue: #<n>, Stage: Spec|Plan, Tier: 0|1|2), "
-                   "so no label was added. Ask the owner to add the labels by hand (ADR 0003).\n")
-    issue, stage, tier = header
+                   "first three non-empty lines (Issue: #<n>, Stage: Spec, Tier: 0|1|2), "
+                   "so no label was added. Ask the owner to add the labels by hand (ADR 0012).\n")
+    issue, _stage, tier = header
     args = ["issue", "edit", str(issue), "--repo", _REPO,
-            "--add-label", _LABEL[stage], "--add-label", f"tier:{tier}"]
+            "--add-label", "approved", "--add-label", f"tier:{tier}"]
     for other in (n for n in (0, 1, 2) if n != tier):
         args += ["--remove-label", f"tier:{other}"]
     try:
         gh(args)
     except (OSError, subprocess.SubprocessError) as error:
         return 2, (f"plan_approved: could not label issue #{issue} ({error}). "
-                   "Ask the owner to add the labels by hand (ADR 0003).\n")
+                   "Ask the owner to add the labels by hand (ADR 0012).\n")
     return 0, ""
 
 

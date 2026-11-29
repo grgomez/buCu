@@ -19,7 +19,7 @@ concurrency:
 jobs:
   fuzz:
     name: fuzz
-    timeout-minutes: ${{ github.event_name == 'pull_request' && 30 || 90 }}
+    timeout-minutes: ${{ github.event_name == 'pull_request' && 10 || 90 }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +39,7 @@ jobs:
           FUZZ_SECONDS: ${{ github.event_name == 'pull_request' && '60' || '600' }}
         run: scripts/fuzz.sh "$FUZZ_SECONDS"
       - name: Static analysis of the fuzz targets
-        run: CLANG_TIDY=clang-tidy-19 scripts/tidy.sh build/fuzz
+        run: CLANG_TIDY=clang-tidy-19 scripts/tidy.sh build/fuzz tests/fuzz
       - name: Upload the crashing input
         if: failure()
         uses: actions/upload-artifact@v4
