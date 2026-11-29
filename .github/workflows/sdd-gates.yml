@@ -28,3 +28,5 @@ jobs:
       - uses: actions/checkout@v4
       - name: Run the tools' unit tests
         run: python3 -m unittest discover -s tools/tests
+      - name: Check every CI job has a row in architecture section 9
+        run: python3 tools/sdd_check.py ci

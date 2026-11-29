@@ -446,5 +446,67 @@ class PrTemplateTest(unittest.TestCase):
             self.assertFalse((ROOT / ".github" / name).exists(), name)
 
 
+CI_YML = """name: ci
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    strategy:
+      matrix:
+        include:
+          - name: linux-release
+            os: ubuntu
+          - name: mac-release
+            os: macos
+    steps:
+      - name: Configure
+        run: x
+  format:
+    name: format
+    runs-on: ubuntu
+  lint:
+    runs-on: ubuntu
+    steps:
+      - name: Run
+        run: x
+"""
+TABLE = """| Job | Workflow | What only it checks |
+| --- | --- | --- |
+| `linux-release` | `ci.yml` | a |
+| `mac-release` | `ci.yml` | b |
+| `format` | `ci.yml` | c |
+| `lint` | `ci.yml` | d |
+"""
+
+
+class CiJobsTest(unittest.TestCase):
+    def test_job_names_read_matrix_name_and_id(self):
+        self.assertEqual(sdd_check.workflow_job_names(CI_YML),
+                         ["linux-release", "mac-release", "format", "lint"])
+
+    def test_every_job_with_a_row_passes(self):
+        self.assertEqual(sdd_check.check_ci_jobs({"ci.yml": CI_YML}, TABLE), [])
+
+    def test_a_job_with_no_row_fails(self):
+        table = TABLE.replace("| `lint` | `ci.yml` | d |\n", "")
+        failures = sdd_check.check_ci_jobs({"ci.yml": CI_YML}, table)
+        self.assertEqual(len(failures), 1)
+        self.assertIn("lint", failures[0])
+
+    def test_a_row_for_another_workflow_does_not_count(self):
+        table = TABLE.replace("`lint` | `ci.yml`", "`lint` | `fuzz.yml`")
+        self.assertEqual(len(sdd_check.check_ci_jobs({"ci.yml": CI_YML}, table)), 1)
+
+    def test_a_workflow_with_no_jobs_fails(self):
+        self.assertEqual(len(sdd_check.check_ci_jobs({"x.yml": "name: x\n"}, TABLE)), 1)
+
+    def test_the_repository_workflows_all_have_a_row(self):
+        err = io.StringIO()
+        self.assertEqual(sdd_check.main(["ci"], err=err), 0, err.getvalue())
+
+    def test_ci_takes_no_number(self):
+        err = io.StringIO()
+        self.assertEqual(sdd_check.main(["ci", "1"], err=err), 2)
+
+
 if __name__ == "__main__":
     unittest.main()
