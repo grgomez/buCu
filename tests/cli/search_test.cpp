@@ -1,6 +1,7 @@
 #include <fstream>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "catch_amalgamated.hpp"
@@ -17,21 +18,21 @@ using bucu::test::cli::Result;
 
 // Stores a bookmark with `url`, and the `extra` fields that are not empty.
 struct Extra {
-    std::string title{};
-    std::string tags{};
-    std::string description{};
+    std::string_view title = "";
+    std::string_view tags = "";
+    std::string_view description = "";
 };
 
 void add(const Fixture& fixture, const std::string& url, const Extra& extra = {}) {
     std::vector<std::string> args{"add", url};
     if (!extra.tags.empty()) {
-        args.push_back(extra.tags);
+        args.emplace_back(extra.tags);
     }
     if (!extra.title.empty()) {
-        args.insert(args.end(), {"--title", extra.title});
+        args.insert(args.end(), {"--title", std::string(extra.title)});
     }
     if (!extra.description.empty()) {
-        args.insert(args.end(), {"--description", extra.description});
+        args.insert(args.end(), {"--description", std::string(extra.description)});
     }
     REQUIRE(fixture.bucu(args).code == 0);
 }

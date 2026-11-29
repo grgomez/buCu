@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <iterator>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -65,7 +66,7 @@ extern "C" int LLVMFuzzerTestOneInput(const std::uint8_t* data, std::size_t size
     if (size == 0) {
         return 0;
     }
-    const unsigned control = data[0];
+    const unsigned control = std::span<const std::uint8_t>(data, size).front();
     // libFuzzer passes bytes as uint8_t; std::string_view takes char.
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast)
     const std::string_view whole_input(reinterpret_cast<const char*>(data), size);
