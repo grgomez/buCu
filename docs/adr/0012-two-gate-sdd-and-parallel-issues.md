@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-11-29
-- Issue: none
+- Issue: #125
 - Supersedes: ADR 0003 (the plan-mode approval of the Plan part, the Tier 2 second round, and the `spec-approved` label)
 - Amends: ADR 0008 (a change of evidence kind no longer needs plan mode)
 
