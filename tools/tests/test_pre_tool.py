@@ -91,6 +91,110 @@ class MasterGuardTest(unittest.TestCase):
         self.assertIn("git", message)
 
 
+class TargetDirectoryTest(unittest.TestCase):
+    """The master guard reads the branch of the directory the command targets."""
+
+    MAIN = "/work/repo"
+    TREE = "/work/repo/.claude/worktrees/w"
+
+    def blocked(self, command):
+        seen = []
+
+        def branch(cwd=None):
+            seen.append(cwd)
+            return "master" if cwd in (None, self.MAIN) else "feat/issue-5-w"
+
+        reason = pre_tool.decide(bash(command), branch=branch)
+        return reason is not None, seen
+
+    def test_cd_to_a_worktree_reads_its_branch(self):
+        blocked, seen = self.blocked(f"cd {self.TREE} && git commit -m x")
+        self.assertFalse(blocked)
+        self.assertEqual(seen, [self.TREE])
+
+    def test_git_dash_c_reads_the_branch_of_that_directory(self):
+        blocked, seen = self.blocked(f"git -C {self.TREE} commit -m x")
+        self.assertFalse(blocked)
+        self.assertEqual(seen, [self.TREE])
+
+    def test_quoted_directories_are_read(self):
+        self.assertFalse(self.blocked(f"git -C '{self.TREE}' commit -m x")[0])
+        self.assertFalse(self.blocked(f'cd "{self.TREE}" && git commit -m x')[0])
+
+    def test_the_last_cd_before_the_command_wins(self):
+        command = f"cd {self.MAIN} && cd {self.TREE} && git commit -m x"
+        self.assertFalse(self.blocked(command)[0])
+        command = f"cd {self.TREE} && cd {self.MAIN} && git commit -m x"
+        self.assertTrue(self.blocked(command)[0])
+
+    def test_git_dash_c_beats_cd(self):
+        command = f"cd {self.TREE} && git -C {self.MAIN} commit -m x"
+        self.assertTrue(self.blocked(command)[0])
+
+    def test_a_master_directory_is_still_blocked(self):
+        self.assertTrue(self.blocked(f"cd {self.MAIN} && git commit -m x")[0])
+        self.assertTrue(self.blocked(f"git -C {self.MAIN} commit -m x")[0])
+
+    def test_a_cd_after_the_command_does_not_count(self):
+        self.assertTrue(self.blocked(f"git commit -m x && cd {self.TREE}")[0])
+
+    def test_neither_reads_the_hooks_own_directory(self):
+        blocked, seen = self.blocked("git commit -m x")
+        self.assertTrue(blocked)
+        self.assertEqual(seen, [None])
+
+    def test_push_from_a_worktree_uses_its_branch(self):
+        blocked, seen = self.blocked(f"cd {self.TREE} && git push origin HEAD")
+        self.assertFalse(blocked)
+        self.assertTrue(self.blocked(f"cd {self.TREE} && git push origin master")[0])
+        self.assertTrue(self.blocked(f"cd {self.MAIN} && git push")[0])
+        self.assertFalse(self.blocked(f"git -C {self.TREE} push")[0])
+
+    def test_a_directory_git_cannot_read_blocks(self):
+        def no_dir(cwd=None):
+            raise FileNotFoundError(cwd)
+
+        code, _ = pre_tool.run(json.dumps(bash("cd /nope && git commit -m x")), branch=no_dir)
+        self.assertEqual(code, 2)
+
+    def test_each_cd_follows_the_previous_one(self):
+        blocked, seen = self.blocked(f"cd {self.MAIN} && cd src && cd .. && git commit -m x")
+        self.assertTrue(blocked)
+        self.assertEqual(seen, [self.MAIN])
+        blocked, seen = self.blocked(f"cd {self.MAIN} && cd .claude/worktrees/w && git commit -m x")
+        self.assertFalse(blocked)
+        self.assertEqual(seen, [self.TREE])
+
+
+class RealDirectoryTest(unittest.TestCase):
+    """The guard runs git in the target directory and fails closed when git fails there."""
+
+    def setUp(self):
+        self.old_cwd = os.getcwd()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.repo = os.path.join(self.tmp.name, "repo")
+        os.makedirs(os.path.join(self.repo, "src"))
+        subprocess.run(["git", "init", "-q", "-b", "master", self.repo], check=True)
+        self.outside = os.path.join(self.tmp.name, "outside")
+        os.makedirs(self.outside)
+
+    def tearDown(self):
+        os.chdir(self.old_cwd)
+        self.tmp.cleanup()
+
+    def code(self, command):
+        return pre_tool.run(json.dumps(bash(command)))[0]
+
+    def test_cd_into_and_back_out_of_a_subdirectory_reads_the_master_checkout(self):
+        os.chdir(self.repo)
+        self.assertEqual(self.code("cd src && cd .. && git commit -m x"), 2)
+
+    def test_cd_to_a_directory_outside_any_repository_blocks(self):
+        os.chdir(self.repo)
+        self.assertEqual(self.code(f"cd {self.outside} && git commit -m x"), 2)
+        self.assertEqual(self.code("cd /tmp && git commit -m x"), 2)
+
+
 class WorktreeBranchTest(unittest.TestCase):
     """The guard reads the branch of the directory the git command runs in."""
 

@@ -25,9 +25,13 @@ _REPO = "grgomez/buCu"
 
 
 def current_branch(cwd=None):
+    """Return the branch of directory `cwd` (default: the hook's own).
+
+    With `cwd`, raise when git fails there (no directory, no repository), so the guard fails closed.
+    """
     out = subprocess.run(
         ["git", "branch", "--show-current"],
-        capture_output=True, text=True, cwd=cwd, check=False,
+        capture_output=True, text=True, cwd=cwd, check=cwd is not None,
     )
     return out.stdout.strip()
 
@@ -100,27 +104,31 @@ def check_approval_gate(tool_input, repo, labels):
     return None
 
 
-_CD = re.compile(_START + r"cd\s+(\"[^\"]*\"|'[^']*'|[^\s;&|)]+)")
-_DASH_C = re.compile(r"\s-C\s+(\"[^\"]*\"|'[^']*'|\S+)")
+_CD = re.compile(_START + r"cd\s+(?:\"([^\"]*)\"|'([^']*)'|([^\s;&|()]+))")
+_DASH_C = re.compile(r"\s-C\s+(?:\"([^\"]*)\"|'([^']*)'|(\S+))")
 
 
-def git_dir(command, match, cwd):
+def git_dir(command, match, cwd=None):
     """Return the directory the git command at `match` runs in, or None for the hook's own.
 
-    Follows each `cd <dir>` before it and its `-C <dir>`, from `cwd`, so a commit in
-    an issue worktree reads that worktree's branch (ADR 0012).
+    Starts from `cwd` (the session directory in the hook input). Each `cd <dir>` before the
+    command and each `-C <dir>` among its options moves from the directory before it, as the
+    shell and git do, so a commit in an issue worktree reads that worktree's branch (ADR 0012).
     """
     directory = cwd
-    for cd in _CD.finditer(command[:match.start() + 1]):
-        directory = os.path.join(directory or os.getcwd(), cd.group(1).strip("\"'"))
-    dash_c = _DASH_C.search(match.group(0))
-    if dash_c:
-        directory = os.path.join(directory or os.getcwd(), dash_c.group(1).strip("\"'"))
+    targets = [cd.groups(default="") for cd in _CD.finditer(command[:match.start()])]
+    targets += [dash.groups(default="") for dash in _DASH_C.finditer(match.group(0))]
+    for groups in targets:
+        target = os.path.expanduser("".join(groups))
+        directory = os.path.normpath(os.path.join(directory, target)) if directory else target
     return directory
 
 
 def check_master_guard(command, branch, cwd=None):
-    """Return a reason when `command` commits or pushes to master."""
+    """Return a reason when `command` commits or pushes to master.
+
+    `branch(cwd=None)` returns the branch of directory `cwd`, or of the hook's own directory.
+    """
     for match in _COMMIT.finditer(command):
         if branch(git_dir(command, match, cwd)) == "master":
             return "git commit on master is blocked. Work on an issue branch (tools/start.sh)."

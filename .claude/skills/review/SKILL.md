@@ -20,6 +20,7 @@ Review the changes on the current branch for issue #$issue. Do not edit any file
    - Licensing: no upstream notice removed; no help text, message, or fixture copied from Buku without need and attribution (constitution principle 11).
    - Consistency: naming, patterns, and structure match the codebase (architecture §8).
    - Suppressions: each new `NOLINT` in the diff follows architecture §8 (Suppressions); a magic-number suppression that a named constant could replace is a `convention` finding.
+   - Workflow steps: for each step a changed workflow runs, read the script it calls. Flag a step that does more than its name says, or that repeats what another job already checks (`docs/architecture.md` section 9 lists what each job checks).
    - Tests: each acceptance criterion has a test, a manual check, or the `Check:` of a `[V]` task (constitution principle 4); tests follow architecture §9; each bug fix has a regression test.
    - Criteria evidence (`/pr` step 4): the named evidence is in the diff or the PR, matches the kind on its line, and proves the criterion. Evidence that does not prove its criterion is Critical.
 4. Report a table with these columns (the agent fixes from it, so make each fix concrete): ID (R1, R2), Severity (Critical, Warning, Cleanup), Category (spec gap, plan gap, test gap, code defect, portability, convention), File, Line, PR comment. Each PR comment states the problem and a concrete fix, ready to paste.

@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   gates:
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,8 +22,11 @@ jobs:
         run: python3 tools/sdd_check.py pr ${{ github.event.pull_request.number }}
 
   tools-tests:
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: Run the tools' unit tests
         run: python3 -m unittest discover -s tools/tests
+      - name: Check every CI job has a row in architecture section 9
+        run: python3 tools/sdd_check.py ci
