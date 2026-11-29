@@ -39,6 +39,12 @@ Write this section only for Tier 0. One line per Scope bullet of the issue: its 
 
 1. <scope bullet>: <kind>
 
+## Deviations
+
+Write this section only when Implement or a review round changed the Plan or Tasks part. One line each: what changed, why, and the task or finding ID. A change to the Spec part is never recorded here; it is an owner answer under the Spec part's "Clarifications".
+
+- <what changed>: <why> (<T or R ID>)
+
 ## Manual checks
 
 Write this section only when the change has behaviour the owner can check by hand that no automated check proves (for example opening a real browser or editor).
@@ -47,7 +53,7 @@ Write this section only when the change has behaviour the owner can check by han
 
 ## Analyze (Tier 2)
 
-The `/plan` Analyze table, with the owner's decision for each finding: fix, drop, or new issue.
+The `/plan` Analyze table, with the agent's decision for each finding: fixed, dropped (with the reason), new issue, or asked (with the owner's answer).
 
 ## Constitution check
 
@@ -60,6 +66,6 @@ Complies with `docs/constitution.md`. List any exception, with its reason, under
 
 ## Documentation updates
 
-Approved with the plan. One line each: a link to the owner document's section, the change in a few words, and its decision ID.
+Approved by the merge. One line each: a link to the owner document's section, the change in a few words, and its decision ID.
 
 - [`<owner document>` §<section>](<relative link>): <the change> (D<n>)
