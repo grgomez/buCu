@@ -6,11 +6,11 @@ Stable principles and gates for every change, by any agent or person. Which docu
 
 1. **KISS.** If an existing pattern can meet the requirement, do not add a new subsystem.
 2. **Anti-abstraction.** Do not add abstractions that current requirements and tests do not need. The platform and network interfaces (architecture §4) are required by portability, not speculation.
-3. **Specs rule.** The approved Spec part and `docs/product.md` define behaviour. If code and spec disagree, fix the code, or change the spec through a new plan-mode acceptance with a reason.
+3. **Specs rule.** The approved Spec part and `docs/product.md` define behaviour. If code and spec disagree, fix the code, or change the spec with the user's answer to a question, recorded with its reason under the Spec part's "Clarifications".
 4. **Red, green, refactor.** For each task, write or update the failing test first, then the smallest code that makes it pass, then refactor that code with the tests green. A verification task (`[V]`, rules in `.claude/skills/plan/tasks-template.md`) has no red step and names the check that proves it. A property test is a test. A fuzz target or proof harness is a `[V]` task that sits beside a test of the same behaviour.
-5. **No assumptions.** When anything in a spec, plan, task, or acceptance criterion is ambiguous, mark it `[NEEDS CLARIFICATION: <question>]` and ask the user in the plan-mode round. Never guess, and never leave plan mode with an open marker.
+5. **No assumptions.** When anything in a spec, plan, task, or acceptance criterion is ambiguous, mark it `[NEEDS CLARIFICATION: <question>]` and ask the user: in the Spec round when it is found there, otherwise as a question when it is found. Never guess, and never leave plan mode with an open marker.
 6. **Single source of truth.** Every fact has one owner document. Other documents link to it.
-7. **Human in control.** The user approves each Spec and Plan by accepting the plan-mode exit, every living-document change, and the merge. Agents propose; the user decides.
+7. **Human in control.** The user approves each Spec by accepting the plan-mode exit, and each pull request, with its living-document changes, by merging it. Between the two gates the agent decides the Plan, the Tasks, and the review fixes, and asks the user only what changes the Spec or what the documents cannot answer (ADR 0012).
 8. **Network only where asked.** Only `src/net/` opens network connections. Every network operation is optional, bounded by a timeout, and never blocks a core operation; `--offline` disables it (product §2).
 9. **Layered modules.** Keep the module boundaries and dependency direction in architecture §3 and §4. Only `src/platform/` contains operating-system-specific code.
 10. **Smallest change.** Make the smallest change that solves the task: one logical change per commit, conservative and testable.
@@ -30,8 +30,8 @@ A change is done only when all of these hold:
 - CI on the PR: the build and test matrix passes with the strict warning set as errors, and the `tidy` job passes (architecture §8); `sdd-gates.yml` checks each gate marked (sdd-gates).
 - Principles 3 and 4 hold: code agrees with the spec, and every task in the Tasks part of the issue body is checked (sdd-gates) and follows principle 4.
 - Each acceptance criterion is checked with its evidence, or marked manual or after merge (sdd-gates).
-- Implement starts only when the issue has the `approved` label, set by the plan-mode approval hook (Claude Code hook).
-- Every living-document change was approved with the plan and is listed in the PR's "Living documents" section (sdd-gates).
+- Implement starts only when the issue has the `approved` label, set by the Spec approval hook (Claude Code hook).
+- Every living-document change is listed in the Plan part's "Documentation updates" and in the PR's "Living documents" section (sdd-gates); the merge approves it.
 - Affected living documents are updated in the same PR.
 - No rule or decision lives only in the issue body: each product rule is in `docs/product.md`, each system decision in `docs/architecture.md` or a new ADR, and each contract change in a record in `docs/contracts/`.
 - Every bug fix has a regression test.
