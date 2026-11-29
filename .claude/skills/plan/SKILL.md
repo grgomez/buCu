@@ -29,12 +29,12 @@ Plan issue #$issue. Do not write code before the owner accepts the plan.
 
 A third-party unknown is a fact the plan depends on about a third-party tool: its version, a version pairing, support on a compiler or platform (for example an MSVC C++20 feature, or how libcurl reaches the Windows build), or its behaviour in this build. A fact the current build on `master` already confirms is not one. With no unknown, write "No trial needed" in "Trials" and create no branch.
 
-- Start: `git fetch origin`, then `git worktree add --no-track -b trial/issue-<n>-<topic> <dir> origin/master`, with `<dir>` in a new temporary directory outside the repository (`mktemp -d`). Never push the branch. If an earlier trial was cut off, first run `git worktree prune` and `git branch -D` on its `trial/` branch.
+- Start: `git fetch origin`, then `git worktree add --no-track -b feat/issue-<n>-trial-<topic> <dir> origin/master`, with `<dir>` in a new temporary directory outside the repository (`mktemp -d`). Never push the branch. If an earlier trial was cut off, first run `git worktree prune` and `git branch -D` on its trial branch.
 - Run on Linux, or in a CI run on a throwaway branch only when the owner agrees; record the operating system.
 - Timebox: 3 attempts per unknown. An attempt is one change followed by one build or run that observes the result.
 - Record the result in the Plan part's "Trials". Never copy trial code into the issue branch. Implement reuses only the recorded facts, and writes every line under constitution principle 4. A new dependency still needs a plan decision (constitution §4).
 - Stop and ask the owner when 3 attempts give no answer (mark the unknown `[NEEDS CLARIFICATION]`), or when a result contradicts the Spec part or `docs/architecture.md`.
-- End: `git worktree remove --force <dir>`, `git branch -D trial/issue-<n>-<topic>`, and delete the temporary directory. Check that `git worktree list` and `git branch --list 'trial/*'` show neither.
+- End: `git worktree remove --force <dir>`, `git branch -D feat/issue-<n>-trial-<topic>`, and delete the temporary directory. Check that `git worktree list` and `git branch --list 'feat/issue-<n>-trial-*'` show neither.
 
 ## Analyze
 
