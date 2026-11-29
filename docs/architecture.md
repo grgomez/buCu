@@ -184,4 +184,4 @@ Each CI job checks something no other check does. BuCu has no CI Debug job: `src
 | `coverage` | `ci.yml` | Line, branch, and CRAP reports from an instrumented `-O0` build, and the report scripts' tests; informational |
 | `fuzz` | `fuzz.yml` | libFuzzer runs of the `core` parsers, and clang-tidy on the fuzz targets |
 | `gates` | `sdd-gates.yml` | The issue body and pull request rules of constitution §3 |
-| `tools-tests` | `sdd-gates.yml` | The workflow tools' unit tests |
+| `tools-tests` | `sdd-gates.yml` | The workflow tools' unit tests, and that every CI job has a row in this table |
