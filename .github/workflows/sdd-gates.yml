@@ -12,6 +12,7 @@ permissions:
 
 jobs:
   gates:
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,6 +22,7 @@ jobs:
         run: python3 tools/sdd_check.py pr ${{ github.event.pull_request.number }}
 
   tools-tests:
+    timeout-minutes: 5
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
