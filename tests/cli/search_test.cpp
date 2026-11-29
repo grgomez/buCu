@@ -18,21 +18,24 @@ using bucu::test::cli::Result;
 
 // Stores a bookmark with `url`, and the `extra` fields that are not empty.
 struct Extra {
-    std::string_view title = "";
-    std::string_view tags = "";
-    std::string_view description = "";
+    const char* title = "";
+    const char* tags = "";
+    const char* description = "";
 };
 
 void add(const Fixture& fixture, const std::string& url, const Extra& extra = {}) {
+    const std::string_view title = extra.title;
+    const std::string_view tags = extra.tags;
+    const std::string_view description = extra.description;
     std::vector<std::string> args{"add", url};
-    if (!extra.tags.empty()) {
-        args.emplace_back(extra.tags);
+    if (!tags.empty()) {
+        args.emplace_back(tags);
     }
-    if (!extra.title.empty()) {
-        args.insert(args.end(), {"--title", std::string(extra.title)});
+    if (!title.empty()) {
+        args.insert(args.end(), {"--title", std::string(title)});
     }
-    if (!extra.description.empty()) {
-        args.insert(args.end(), {"--description", std::string(extra.description)});
+    if (!description.empty()) {
+        args.insert(args.end(), {"--description", std::string(description)});
     }
     REQUIRE(fixture.bucu(args).code == 0);
 }

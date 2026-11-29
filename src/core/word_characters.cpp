@@ -27,8 +27,9 @@ bool is_word_character(char32_t code_point) {
     if (code_point == kUnderscore) {
         return true;
     }
-    const std::ranges::iterator_t<decltype(kWordRanges)> it =
-        std::ranges::upper_bound(kWordRanges, code_point, {}, &CodePointRange::first);
+    // A pointer on libstdc++ but a class type on MSVC, so `auto *` cannot be written.
+    // NOLINTNEXTLINE(readability-qualified-auto)
+    const auto it = std::ranges::upper_bound(kWordRanges, code_point, {}, &CodePointRange::first);
     return it != std::begin(kWordRanges) && code_point <= std::prev(it)->last;
 }
 
