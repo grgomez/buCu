@@ -36,8 +36,8 @@ def payload(plan=None, file_path=None, is_agent=False):
     return json.dumps({"tool_name": "ExitPlanMode", "tool_input": {}, "tool_response": response})
 
 
-def header(issue=2, stage="Plan", tier=0):
-    return f"Issue: #{issue}\nStage: {stage}\nTier: {tier}\n\n# Plan\n..."
+def header(issue=2, stage="Spec", tier=0):
+    return f"Issue: #{issue}\nStage: {stage}\nTier: {tier}\n\n# Spec\n..."
 
 
 class PlanApprovedTest(unittest.TestCase):
@@ -45,28 +45,27 @@ class PlanApprovedTest(unittest.TestCase):
         gh = gh or Recorder()
         return plan_approved.run(raw, gh=gh), gh
 
-    def test_plan_stage_adds_approved_and_the_tier(self):
-        (code, _), gh = self.run_hook(payload(header(stage="Plan", tier=0)))
-        self.assertEqual(code, 0)
-        self.assertEqual(len(gh.calls), 1)
-        args = gh.calls[0]
-        self.assertEqual(args[:3], ["issue", "edit", "2"])
-        self.assertIn("grgomez/buCu", args)
-        self.assertEqual(args[args.index("--add-label") + 1], "approved")
-        self.assertIn("tier:0", args)
-        self.assertEqual(
-            sorted(args[i + 1] for i, a in enumerate(args) if a == "--remove-label"),
-            ["tier:1", "tier:2"],
-        )
+    def test_spec_stage_adds_approved_and_the_tier(self):
+        for tier in (0, 1, 2):
+            with self.subTest(tier=tier):
+                (code, _), gh = self.run_hook(payload(header(issue=7, tier=tier)))
+                self.assertEqual(code, 0)
+                self.assertEqual(len(gh.calls), 1)
+                args = gh.calls[0]
+                self.assertEqual(args[:3], ["issue", "edit", "7"])
+                self.assertIn("grgomez/buCu", args)
+                added = [args[i + 1] for i, a in enumerate(args) if a == "--add-label"]
+                self.assertEqual(added, ["approved", f"tier:{tier}"])
+                self.assertEqual(
+                    sorted(args[i + 1] for i, a in enumerate(args) if a == "--remove-label"),
+                    sorted(f"tier:{n}" for n in (0, 1, 2) if n != tier),
+                )
 
-    def test_spec_stage_adds_spec_approved(self):
-        (code, _), gh = self.run_hook(payload(header(issue=7, stage="Spec", tier=2)))
-        self.assertEqual(code, 0)
-        args = gh.calls[0]
-        self.assertEqual(args[2], "7")
-        self.assertEqual(args[args.index("--add-label") + 1], "spec-approved")
-        self.assertIn("tier:2", args)
-        self.assertNotIn("approved", [args[i + 1] for i, a in enumerate(args) if a == "--add-label"])
+    def test_plan_stage_is_no_longer_an_approval(self):
+        (code, message), gh = self.run_hook(payload(header(stage="Plan")))
+        self.assertEqual(code, 2)
+        self.assertIn("header", message)
+        self.assertEqual(gh.calls, [])
 
     def test_plan_without_an_issue_line_is_ignored(self):
         for text in ("# Plan only", "Stage: Plan\nTier: 0", ""):
@@ -74,20 +73,20 @@ class PlanApprovedTest(unittest.TestCase):
             self.assertEqual((code, message, gh.calls), (0, "", []), text)
 
     def test_an_issue_line_with_an_invalid_header_exits_2(self):
-        for text in ("Issue: #2\nStage: Plan", "Issue: #2\nStage: Draft\nTier: 0",
-                     "Issue: #2\nStage: Plan\nTier: 3",
-                     "Stage: Plan\nTier: 0\n# Plan\nIssue: #2"):
+        for text in ("Issue: #2\nStage: Spec", "Issue: #2\nStage: Draft\nTier: 0",
+                     "Issue: #2\nStage: Spec\nTier: 3",
+                     "Stage: Spec\nTier: 0\n# Spec\nIssue: #2"):
             (code, message), gh = self.run_hook(payload(text))
             self.assertEqual(code, 2, text)
             self.assertIn("header", message)
             self.assertEqual(gh.calls, [], text)
 
     def test_the_header_is_read_from_the_first_three_non_empty_lines_only(self):
-        late = "Issue: #2\nStage: Plan\n\n# Plan\nTier: 0"
+        late = "Issue: #2\nStage: Spec\n\n# Spec\nTier: 0"
         (code, _), gh = self.run_hook(payload(late))
         self.assertEqual(code, 2)
         self.assertEqual(gh.calls, [])
-        early = "\n\nStage: Plan\nTier: 1\nIssue: #4\n\n# Plan"
+        early = "\n\nStage: Spec\nTier: 1\nIssue: #4\n\n# Spec"
         (code, _), gh = self.run_hook(payload(early))
         self.assertEqual((code, gh.calls[0][2]), (0, "4"))
 

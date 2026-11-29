@@ -128,8 +128,54 @@ class StartTest(test_board.FakeGhCase):
         self.assertEqual(git(self.repo, "branch", "--show-current"), "feat/issue-34-add-the-thing")
 
     def test_usage(self):
-        for args in ((), ("x",), ("34", "35")):
+        for args in ((), ("x",), ("34", "35"), ("--worktree",), ("--worktree", "x")):
             self.assertEqual(self.start(*args).returncode, 2, args)
+
+    def worktree_dir(self, issue):
+        return self.tmp / "wt" / f"issue-{issue}"
+
+    def start_wt(self, issue, **env):
+        return self.start("--worktree", str(issue), BUCU_WORKTREES=str(self.tmp / "wt"), **env)
+
+    def test_worktree_creates_the_branch_in_its_own_directory(self):
+        newest = self.push_master_commit()
+        done = self.start_wt(34)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        wt = self.worktree_dir(34)
+        self.assertEqual([l for l in done.stdout.splitlines() if l.startswith("worktree ")][0], f"worktree {wt}")
+        self.assertEqual(git(wt, "branch", "--show-current"), "feat/issue-34-add-the-thing")
+        self.assertEqual(git(wt, "rev-parse", "HEAD"), newest)
+        self.assertEqual(git(self.repo, "branch", "--show-current"), "master")
+
+    def test_worktree_runs_beside_a_dirty_main_checkout(self):
+        (self.repo / "a.txt").write_text("changed\n")
+        done = self.start_wt(34)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertTrue(self.worktree_dir(34).is_dir())
+
+    def test_two_issues_get_two_worktrees(self):
+        self.assertEqual(self.start_wt(34).returncode, 0)
+        self.assertEqual(self.start_wt(35, FAKE_GH_TITLE="Other thing").returncode, 0)
+        self.assertEqual(git(self.worktree_dir(34), "branch", "--show-current"),
+                         "feat/issue-34-add-the-thing")
+        self.assertEqual(git(self.worktree_dir(35), "branch", "--show-current"),
+                         "feat/issue-35-other-thing")
+
+    def test_worktree_is_reused_on_resume(self):
+        self.assertEqual(self.start_wt(34).returncode, 0)
+        done = self.start_wt(34)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual([l for l in done.stdout.splitlines() if l.startswith("worktree ")][0], f"worktree {self.worktree_dir(34)}")
+
+    def test_worktree_resumes_a_branch_only_on_origin(self):
+        git(self.repo, "switch", "-q", "-c", "fix/issue-34-remote-one")
+        git(self.repo, "push", "-q", "origin", "fix/issue-34-remote-one")
+        git(self.repo, "switch", "-q", "master")
+        git(self.repo, "branch", "-q", "-D", "fix/issue-34-remote-one")
+        done = self.start_wt(34)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertEqual(git(self.worktree_dir(34), "branch", "--show-current"),
+                         "fix/issue-34-remote-one")
 
 
 if __name__ == "__main__":

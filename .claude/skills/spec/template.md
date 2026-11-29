@@ -30,10 +30,15 @@ Acceptance criteria (each ends with `Evidence: <kind>`, a kind from [`/pr` step 
 
 - What happens when <boundary or error condition, for example non-interactive input, a non-UTF-8 path, an empty database>?
 
+## Dependencies
+
+- Blocked by: #<n>, <why this issue needs it first> | none
+- Same versioned contract as: #<n> (the schema or an export format), so they never run at the same time | none
+
 ## Out of scope
 
 - <What this change will not do.>
 
 ## Clarifications
 
-- Q: <question asked in the plan-mode round> A: <the owner's answer>
+- Q: <question asked in the Spec round, or later during the build> A: <the owner's answer>

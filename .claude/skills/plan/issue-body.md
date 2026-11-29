@@ -1,6 +1,6 @@
 # Writing parts into the issue body
 
-Used by `/spec`, `/plan`, `/pr`, and `/feedback`. The issue body is the record of each approved part (`CLAUDE.md` SDD workflow).
+Used by `/spec`, `/plan`, `/pr`, and `/feedback`. The issue body is the record of each part: the Spec accepted at gate 1, and the Plan and Tasks the agent wrote (`CLAUDE.md` SDD workflow).
 
 Layout: the owner's original text first, then one `---` line, then the parts in this order, each between its markers. A marker counts only when it is alone on its line.
 

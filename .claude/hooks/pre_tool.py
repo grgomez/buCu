@@ -100,21 +100,42 @@ def check_approval_gate(tool_input, repo, labels):
     return None
 
 
-def check_master_guard(command, branch):
+_CD = re.compile(_START + r"cd\s+(\"[^\"]*\"|'[^']*'|[^\s;&|)]+)")
+_DASH_C = re.compile(r"\s-C\s+(\"[^\"]*\"|'[^']*'|\S+)")
+
+
+def git_dir(command, match, cwd):
+    """Return the directory the git command at `match` runs in, or None for the hook's own.
+
+    Follows each `cd <dir>` before it and its `-C <dir>`, from `cwd`, so a commit in
+    an issue worktree reads that worktree's branch (ADR 0012).
+    """
+    directory = cwd
+    for cd in _CD.finditer(command[:match.start() + 1]):
+        directory = os.path.join(directory or os.getcwd(), cd.group(1).strip("\"'"))
+    dash_c = _DASH_C.search(match.group(0))
+    if dash_c:
+        directory = os.path.join(directory or os.getcwd(), dash_c.group(1).strip("\"'"))
+    return directory
+
+
+def check_master_guard(command, branch, cwd=None):
     """Return a reason when `command` commits or pushes to master."""
-    if _COMMIT.search(command) and branch() == "master":
-        return "git commit on master is blocked. Work on an issue branch (tools/start.sh)."
+    for match in _COMMIT.finditer(command):
+        if branch(git_dir(command, match, cwd)) == "master":
+            return "git commit on master is blocked. Work on an issue branch (tools/start.sh)."
     for match in _PUSH.finditer(command):
+        directory = git_dir(command, match, cwd)
         words = [w for w in match.group(1).split() if not w.startswith("-")]
         refspecs = words[1:]
         for refspec in refspecs:
             source, _, target = refspec.lstrip("+").partition(":")
             for name in (source, target or source):
                 if name in ("HEAD", "@"):
-                    name = branch()
+                    name = branch(directory)
                 if name.removeprefix("refs/heads/") == "master":
                     return "git push to master is blocked. The owner merges pull requests."
-        if not refspecs and branch() == "master":
+        if not refspecs and branch(directory) == "master":
             return "git push from master is blocked. The owner merges pull requests."
     return None
 
@@ -138,7 +159,8 @@ def decide(payload, branch=current_branch, labels=issue_labels, repo=repo_of):
     tool_input = payload.get("tool_input") or {}
     if tool == "Bash":
         command = tool_input.get("command") or ""
-        return check_master_guard(command, branch) or check_protected_labels(command)
+        cwd = payload.get("cwd")
+        return check_master_guard(command, branch, cwd) or check_protected_labels(command)
     if tool in ("Edit", "Write", "NotebookEdit"):
         return check_approval_gate(tool_input, repo, labels)
     return None
