@@ -1,4 +1,4 @@
-# Module 011: Search query and keyword results
+# Module 112: Search query and keyword results
 
 - Kind: Module
 - Version: 11 (from 10)
