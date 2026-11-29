@@ -36,6 +36,6 @@ Each CI job has a `timeout-minutes` budget of about twice its healthy time, so a
 | `format` | Under 1 minute | 5 |
 | `tidy` | 9.5 minutes | 15 |
 | `coverage` | 2 minutes | 5 |
-| `fuzz` on a pull request | 60 seconds a target and the fuzz-target analysis, under 5 minutes | 10 |
+| `fuzz` on a pull request | 60 seconds a target and the fuzz-target analysis, about 6 minutes | 10 |
 | `fuzz` on the schedule and a manual run | 600 seconds a target | 90 |
 | `gates`, `tools-tests` | Under 10 seconds | 5 |
