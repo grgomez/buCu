@@ -55,8 +55,6 @@ def check_parts(body, names):
         failures.append("the issue needs exactly one tier label (tier:0, tier:1, or tier:2)")
     if "approved" not in names:
         failures.append("the issue has no approved label")
-    if tier == 2 and "spec-approved" not in names:
-        failures.append("a Tier 2 issue needs the spec-approved label")
 
     marks = find_markers(body)
     seen = [m for _, m in marks]
@@ -95,10 +93,9 @@ def check_parts(body, names):
     return failures
 
 
-_LIMITS = (("user stories", 3), ("criteria", 12), ("tasks", 12))
+_LIMITS = (("user stories", 3), ("criteria", 12))
 _STORY = re.compile(r"^#{2,3} US\d+\b", re.M)
 _CRITERION = re.compile(r"^[ \t]*- \[[ xX]\] US\d+-AC\d+:", re.M)
-_TASK = re.compile(r"^[ \t]*- \[[ xX]\] T\d{3}\b", re.M)
 _OPEN_MARKER = re.compile(r"\[NEEDS CLARIFICATION:")
 
 
@@ -130,7 +127,8 @@ def scope_bullets(body):
 def check_size(body):
     """Return the failures of the size limit and of leftover clarification markers.
 
-    Without a Spec part (Tier 0), the criteria are the Scope bullets and the user
+    The limit counts user stories and criteria, which the Spec acceptance fixes; the
+    agent sizes the Tasks part itself (ADR 0012). Without a Spec part (Tier 0), the criteria are the Scope bullets and the user
     stories are the `## US<n>` headings of the Tasks part.
     """
     parts = split_parts(body)
@@ -138,7 +136,6 @@ def check_size(body):
         counts = (len(_STORY.findall(parts["SPEC"])), len(criteria_lines(body, 1)))
     else:
         counts = (len(_STORY.findall(parts.get("TASKS", ""))), len(scope_bullets(body)))
-    counts += (len(_TASK.findall(parts.get("TASKS", ""))),)
     failures = [f"{count} {name}, the limit is {limit}"
                 for (name, limit), count in zip(_LIMITS, counts) if count > limit]
     for name, text in parts.items():

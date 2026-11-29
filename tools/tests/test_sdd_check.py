@@ -35,9 +35,8 @@ class PartsTest(unittest.TestCase):
     def test_tier0_without_spec_passes(self):
         self.assertEqual(self.check(body(spec=""), labels(0)), [])
 
-    def test_tier2_needs_spec_approved(self):
-        self.assertEqual(self.check(body(), labels(2, "spec-approved")), [])
-        self.assertTrue(any("spec-approved" in f for f in self.check(body(), labels(2))))
+    def test_tier2_needs_only_approved(self):
+        self.assertEqual(self.check(body(), labels(2)), [])
 
     def test_label_failures(self):
         self.assertTrue(any("tier" in f for f in self.check(body(), ["approved"])))
@@ -100,16 +99,12 @@ class SizeTest(unittest.TestCase):
         text = body(spec=self.wrap("SPEC", self.stories(1) + self.criteria(13)))
         self.assertTrue(any("criteria" in f for f in sdd_check.check_size(text)))
 
-    def test_thirteen_tasks(self):
-        text = body(tasks=self.wrap("TASKS", self.tasks(13)))
-        self.assertTrue(any("tasks" in f for f in sdd_check.check_size(text)))
-
-    def test_indented_task_is_counted(self):
-        for indent in ("  ", "\t"):
+    def test_tasks_have_no_limit(self):
+        for indent in ("", "  ", "\t"):
             with self.subTest(indent=indent):
-                tasks = "".join(f"{indent}- [ ] T{i:03d} t\n" for i in range(1, 14))
+                tasks = "".join(f"{indent}- [ ] T{i:03d} t\n" for i in range(1, 31))
                 text = body(tasks=self.wrap("TASKS", tasks))
-                self.assertTrue(any("tasks" in f for f in sdd_check.check_size(text)))
+                self.assertEqual(sdd_check.check_size(text), [])
 
     def test_tier0_counts_scope_bullets_and_task_stories(self):
         scope = "## Scope\n\n" + "".join(f"- item {i}\n" for i in range(13)) + "\n## Out of scope\n"

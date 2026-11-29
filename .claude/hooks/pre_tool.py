@@ -108,45 +108,42 @@ _CD = re.compile(_START + r"cd\s+(?:\"([^\"]*)\"|'([^']*)'|([^\s;&|()]+))")
 _DASH_C = re.compile(r"\s-C\s+(?:\"([^\"]*)\"|'([^']*)'|(\S+))")
 
 
-def _directory_of(command, match):
-    """Return the directory the git command in `match` runs in, or None for the hook's own.
+def git_dir(command, match, cwd=None):
+    """Return the directory the git command at `match` runs in, or None for the hook's own.
 
-    Each `cd <dir>` before the command and each `-C <dir>` among its options moves from the
-    directory before it, as the shell and git do.
+    Starts from `cwd` (the session directory in the hook input). Each `cd <dir>` before the
+    command and each `-C <dir>` among its options moves from the directory before it, as the
+    shell and git do, so a commit in an issue worktree reads that worktree's branch (ADR 0012).
     """
-    base = None
+    directory = cwd
     targets = [cd.groups(default="") for cd in _CD.finditer(command[:match.start()])]
     targets += [dash.groups(default="") for dash in _DASH_C.finditer(match.group(0))]
     for groups in targets:
         target = os.path.expanduser("".join(groups))
-        base = os.path.normpath(os.path.join(base, target)) if base else target
-    return base
+        directory = os.path.normpath(os.path.join(directory, target)) if directory else target
+    return directory
 
 
-def _branch_in(branch, directory):
-    return branch() if directory is None else branch(directory)
-
-
-def check_master_guard(command, branch):
+def check_master_guard(command, branch, cwd=None):
     """Return a reason when `command` commits or pushes to master.
 
     `branch(cwd=None)` returns the branch of directory `cwd`, or of the hook's own directory.
     """
     for match in _COMMIT.finditer(command):
-        if _branch_in(branch, _directory_of(command, match)) == "master":
+        if branch(git_dir(command, match, cwd)) == "master":
             return "git commit on master is blocked. Work on an issue branch (tools/start.sh)."
     for match in _PUSH.finditer(command):
-        directory = _directory_of(command, match)
+        directory = git_dir(command, match, cwd)
         words = [w for w in match.group(1).split() if not w.startswith("-")]
         refspecs = words[1:]
         for refspec in refspecs:
             source, _, target = refspec.lstrip("+").partition(":")
             for name in (source, target or source):
                 if name in ("HEAD", "@"):
-                    name = _branch_in(branch, directory)
+                    name = branch(directory)
                 if name.removeprefix("refs/heads/") == "master":
                     return "git push to master is blocked. The owner merges pull requests."
-        if not refspecs and _branch_in(branch, directory) == "master":
+        if not refspecs and branch(directory) == "master":
             return "git push from master is blocked. The owner merges pull requests."
     return None
 
@@ -170,7 +167,8 @@ def decide(payload, branch=current_branch, labels=issue_labels, repo=repo_of):
     tool_input = payload.get("tool_input") or {}
     if tool == "Bash":
         command = tool_input.get("command") or ""
-        return check_master_guard(command, branch) or check_protected_labels(command)
+        cwd = payload.get("cwd")
+        return check_master_guard(command, branch, cwd) or check_protected_labels(command)
     if tool in ("Edit", "Write", "NotebookEdit"):
         return check_approval_gate(tool_input, repo, labels)
     return None

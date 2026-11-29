@@ -22,7 +22,7 @@ def bash(command):
 
 class MasterGuardTest(unittest.TestCase):
     def blocked(self, command, branch):
-        return pre_tool.decide(bash(command), branch=lambda cwd=None: branch) is not None
+        return pre_tool.decide(bash(command), branch=lambda *_: branch) is not None
 
     def test_commit_on_master_is_blocked(self):
         self.assertTrue(self.blocked("git commit -m x", "master"))
@@ -68,22 +68,22 @@ class MasterGuardTest(unittest.TestCase):
         self.assertFalse(self.blocked("git status", "master"))
         self.assertFalse(self.blocked("echo git commit", "master"))
         self.assertIsNone(
-            pre_tool.decide({"tool_name": "Read", "tool_input": {}}, branch=lambda: "master")
+            pre_tool.decide({"tool_name": "Read", "tool_input": {}}, branch=lambda *_: "master")
         )
 
     def test_main_exit_codes(self):
         payload = json.dumps(bash("git commit -m x"))
-        self.assertEqual(pre_tool.run(payload, branch=lambda: "master")[0], 2)
-        self.assertEqual(pre_tool.run(payload, branch=lambda: "feat/issue-1-a")[0], 0)
+        self.assertEqual(pre_tool.run(payload, branch=lambda *_: "master")[0], 2)
+        self.assertEqual(pre_tool.run(payload, branch=lambda *_: "feat/issue-1-a")[0], 0)
 
     def test_unparseable_or_non_object_input_blocks_with_a_message(self):
         for raw in ("not json", "", "[1, 2]", "null", '"text"'):
-            code, message = pre_tool.run(raw, branch=lambda: "master")
+            code, message = pre_tool.run(raw, branch=lambda *_: "master")
             self.assertEqual(code, 2, raw)
             self.assertTrue(message, raw)
 
     def test_an_exception_while_deciding_blocks_with_a_message(self):
-        def no_git():
+        def no_git(*_):
             raise FileNotFoundError("git")
 
         code, message = pre_tool.run(json.dumps(bash("git commit -m x")), branch=no_git)
@@ -195,9 +195,42 @@ class RealDirectoryTest(unittest.TestCase):
         self.assertEqual(self.code("cd /tmp && git commit -m x"), 2)
 
 
+class WorktreeBranchTest(unittest.TestCase):
+    """The guard reads the branch of the directory the git command runs in."""
+
+    BRANCHES = {"/repo": "master", "/wt/issue-5": "feat/issue-5-x"}
+
+    def branch(self, directory=None):
+        return self.BRANCHES.get(os.path.normpath(directory or "/repo"), "master")
+
+    def blocked(self, command, cwd="/repo"):
+        payload = bash(command)
+        payload["cwd"] = cwd
+        return pre_tool.decide(payload, branch=self.branch) is not None
+
+    def test_commit_with_dash_c_in_a_worktree_is_allowed(self):
+        self.assertFalse(self.blocked("git -C /wt/issue-5 commit -m 'T001 x'"))
+        self.assertFalse(self.blocked("git -C /wt/issue-5 push -u origin HEAD"))
+
+    def test_commit_after_cd_into_a_worktree_is_allowed(self):
+        self.assertFalse(self.blocked("cd /wt/issue-5 && git commit -m 'T001 x'"))
+        self.assertFalse(self.blocked("cd ../wt/issue-5 && git commit -m x", cwd="/repo/../x"))
+
+    def test_commit_in_the_session_directory_on_master_is_blocked(self):
+        self.assertTrue(self.blocked("git commit -m x"))
+        self.assertTrue(self.blocked("git -C /wt/issue-5 status; git commit -m x"))
+
+    def test_session_directory_comes_from_the_payload(self):
+        self.assertFalse(self.blocked("git commit -m x", cwd="/wt/issue-5"))
+        self.assertTrue(self.blocked("cd /repo && git commit -m x", cwd="/wt/issue-5"))
+
+    def test_push_to_master_from_a_worktree_is_still_blocked(self):
+        self.assertTrue(self.blocked("git -C /wt/issue-5 push origin HEAD:master"))
+
+
 class ProtectedLabelTest(unittest.TestCase):
     def blocked(self, command):
-        return pre_tool.decide(bash(command), branch=lambda: "feat/issue-2-x") is not None
+        return pre_tool.decide(bash(command), branch=lambda *_: "feat/issue-2-x") is not None
 
     def test_adding_approved_is_blocked(self):
         for cmd in (
@@ -258,7 +291,7 @@ def failing_labels(issue):
 class ApprovalGateTest(unittest.TestCase):
     def reason(self, payload, branch="feat/issue-2-x", labels=labels_of("approved"), repo=None):
         return pre_tool.decide(
-            payload, branch=lambda: "master", labels=labels,
+            payload, branch=lambda *_: "master", labels=labels,
             repo=repo or (lambda path: (ROOT_DIR, branch)),
         )
 

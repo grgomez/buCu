@@ -1,6 +1,6 @@
 ---
 name: implement
-description: SDD step 3. Implement the tasks of an approved issue, red-green-refactor for each behaviour change. Runs right after /plan; call it directly to resume.
+description: SDD step 3. Implement the tasks of an approved issue, red-green-refactor for each behaviour change, with no approval stop. Runs right after /plan; call it directly to resume.
 disable-model-invocation: true
 argument-hint: [issue-number]
 arguments: [issue]
@@ -10,7 +10,7 @@ model: sonnet
 Implement issue #$issue.
 
 1. Read the Spec, Plan, and Tasks parts in the issue body (`gh issue view $issue --json body -q .body`), `docs/constitution.md`, and only the living-document sections the parts link, plus architecture §8 and §9 (coding and testing standards).
-2. Confirm the issue has the `approved` label (`gh issue view $issue --json labels -q '.labels[].name'`) and that you are on the issue's branch. When the label is missing, stop and name `/plan $issue`; never add it yourself.
+2. Confirm the issue has the `approved` label (`gh issue view $issue --json labels -q '.labels[].name'`) and that you are on the issue's branch, in its worktree when it has one. When the label is missing, stop and name `/spec $issue`; never add it yourself.
 3. Find the progress: `git log --format=%s origin/master..HEAD` lists the task IDs already committed. Start at the first task with no commit. Run the full build and tests (`CLAUDE.md` Commands) once to get a baseline.
 4. Work through the Tasks part in order, one task at a time.
 5. Behaviour task: one cycle, one commit (constitution principle 4).
@@ -31,7 +31,9 @@ Implement issue #$issue.
    ```
    For both kinds of task: never combine tasks in one commit, and never commit while anything fails. Do not edit the issue body per task; `/pr` ticks the tasks.
 7. Do not run the full build per task; `/pr` runs it (constitution §3). On a failure, read only the failed target's or test's error, not the whole log.
-8. Change only the files the task names. If something else must change, or a wider refactor looks worthwhile, stop and ask.
-9. Deviation: when the code must differ from the Spec or Plan part, stop. Enter plan mode with the plan-mode text of `/plan` step 10, the changed parts, and a "Deviation" note at the top saying what changes and why. When the owner accepts, write the changed parts into the issue body ([issue-body.md](../plan/issue-body.md)) and continue (constitution principle 3).
-10. Apply only the document edits approved under "Documentation updates". Write each contract record the Plan part lists, with `Status: Proposed`; set it to `Accepted` when every task is committed.
-11. When every task is committed, push and follow `.claude/skills/pr/SKILL.md`.
+8. Change only the files the task names. When something else must change, change it in its own task: add the task to the Tasks part and record it under the Plan part's "Deviations". Do not stop for this. Leave a wider refactor that no task needs to a new issue (`gh issue create`).
+9. Deviation (ADR 0012):
+   - From the Plan or Tasks part, including a different evidence kind that still proves its criterion: decide it yourself. Update the Plan and Tasks parts in the issue body ([issue-body.md](../plan/issue-body.md)), record the change under "Deviations", and continue.
+   - From the Spec part (a criterion, a requirement, a product rule): ask the owner, with the change and two to four options. Record the answer under the Spec part's "Clarifications", update the Spec part, and continue (constitution principle 3). Work on the tasks the question does not touch while you wait.
+10. Apply only the document edits listed under "Documentation updates" (the merge approves them). Write each contract record the Plan part lists, with `Status: Proposed`; set it to `Accepted` when every task is committed.
+11. When every task is committed, merge `origin/master` into the branch (`git fetch origin && git merge origin/master`) so a parallel issue that merged first is included; resolve conflicts in a merge commit. Then push and follow `.claude/skills/pr/SKILL.md`.
