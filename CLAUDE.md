@@ -79,3 +79,9 @@ scripts/coverage.sh [build-dir]                        # coverage and CRAP repor
 ```
 
 The hooks arrive with #2 and the tools with #34. Git hooks (`README.md` Setup) check each commit. CI runs the workflows in `.github/workflows/` on every PR, and each one must pass before the owner merges.
+
+CI rules:
+
+- Never push only to retrigger CI. Re-run the failed jobs (`gh run rerun <run-id> --failed`).
+- Never push while a CI run on the branch is in progress: the push cancels it. Wait for it to finish.
+- A builder works in its own worktree under `.claude/worktrees/` when another issue is active in the main checkout.
